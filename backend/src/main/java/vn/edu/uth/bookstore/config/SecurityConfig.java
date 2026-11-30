@@ -22,6 +22,8 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,6 +43,7 @@ import vn.edu.uth.bookstore.dto.ApiErrorResponse;
 public class SecurityConfig {
 
     private static final String UNAUTHORIZED_MESSAGE = "Cần đăng nhập: thiếu, sai hoặc hết hạn token";
+    private static final String PUBSUB_PUSH_PATH = "/internal/pubsub/push";
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper json,
@@ -66,6 +69,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("OPERATOR")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
+                        .bearerTokenResolver(bearerTokenResolver())
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(toAuthentication(operators)))
                         .authenticationEntryPoint((req, res, e) ->
                                 writeError(res, json, 401, "UNAUTHORIZED", UNAUTHORIZED_MESSAGE)))
@@ -75,6 +79,17 @@ public class SecurityConfig {
                         .accessDeniedHandler((req, res, e) -> writeError(res, json, 403, "FORBIDDEN",
                                 "Tài khoản không có quyền thực hiện thao tác này")));
         return http.build();
+    }
+
+    /**
+     * Pub/Sub push gửi kèm OIDC token do Google phát hành (issuer accounts.google.com). Token này đã được
+     * Cloud Run IAM kiểm tra (roles/run.invoker) trước khi request vào container, nhưng nó không phải token
+     * Identity Platform nên resource server của ứng dụng sẽ từ chối (401). Vì vậy bỏ qua bearer token ở
+     * đúng endpoint push; các endpoint khác vẫn xác thực như cũ.
+     */
+    private static BearerTokenResolver bearerTokenResolver() {
+        DefaultBearerTokenResolver delegate = new DefaultBearerTokenResolver();
+        return request -> PUBSUB_PUSH_PATH.equals(request.getRequestURI()) ? null : delegate.resolve(request);
     }
 
     private static Converter<Jwt, AbstractAuthenticationToken> toAuthentication(Set<String> operators) {
