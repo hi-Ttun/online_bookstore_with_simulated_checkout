@@ -36,7 +36,11 @@ online_bookstore_with_simulated_checkout/
 
 ## 3. Khởi chạy Web
 
-### Cách 1: Chạy 1-Click (Khuyên dùng)
+### Chạy với backend thật (dùng làm minh chứng)
+Bấm đúp **`scripts/local-demo/run-local.bat`**: PostgreSQL + Pub/Sub emulator + backend Spring Boot thật + frontend.
+Chi tiết: [scripts/local-demo/README.md](scripts/local-demo/README.md). Triển khai lên GCP: [infra/README.md](infra/README.md).
+
+### Cách 1: Chạy 1-Click với mock server (chỉ để xem giao diện)
 * Nhấp đúp chuột vào file **`start-web.bat`** tại thư mục gốc dự án.
 * Hoặc chạy trong Terminal:
   ```powershell

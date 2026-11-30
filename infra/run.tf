@@ -1,10 +1,17 @@
 # Một image backend, 3 service Cloud Run khác nhau ở biến môi trường (HANDOVER mục 5.1).
 locals {
+  # URL cố định (deterministic) của Cloud Run: https://<service>-<project-number>.<region>.run.app
+  # Biết trước URL mà không cần tạo service trước -> web trỏ được tới api và api cho phép CORS từ web
+  # mà không tạo vòng phụ thuộc giữa 2 resource.
+  run_url_suffix = "${data.google_project.this.number}.${var.region}.run.app"
+  api_url        = "https://bookstore-api-${local.run_url_suffix}"
+  web_url        = "https://bookstore-web-${local.run_url_suffix}"
+
   common_env = {
     SPRING_PROFILES_ACTIVE = "cloud"
     DB_URL                 = "jdbc:postgresql://${google_sql_database_instance.pg.private_ip_address}:5432/${google_sql_database.app.name}"
     DB_USER                = google_sql_user.app.name
-    APP_CORS_ORIGINS       = "${google_cloud_run_v2_service.web.uri},${var.extra_cors_origins}"
+    APP_CORS_ORIGINS       = "${local.web_url},${google_cloud_run_v2_service.web.uri},${var.extra_cors_origins}"
     AUTH_PROJECT_ID        = var.project_id
     APP_OPERATOR_EMAILS    = var.operator_emails
     GCP_PROJECT_ID         = var.project_id # app.pubsub.project-id không có mặc định
@@ -94,6 +101,7 @@ resource "google_cloud_run_v2_service" "backend" {
   }
 
   depends_on = [
+    google_project_service.apis,
     google_secret_manager_secret_iam_member.db_pw,
     google_secret_manager_secret_version.db_password,
   ]
@@ -118,12 +126,62 @@ resource "google_cloud_run_v2_service" "web" {
     }
     containers {
       image = local.placeholder_image
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "256Mi" # nginx phục vụ file tĩnh, không cần nhiều RAM
+        }
+        cpu_idle = true
+      }
+
+      # Frontend sinh /config.js từ các biến này lúc khởi động (frontend/docker-entrypoint.d/40-app-config.sh).
+      # Terraform quản lý toàn bộ cấu hình -> CI/CD chỉ thay image, không cần truyền lại biến.
+      env {
+        name  = "API_URL"
+        value = local.api_url
+      }
+      env {
+        name  = "AUTH_MODE"
+        value = "firebase"
+      }
+      env {
+        name  = "FIREBASE_API_KEY"
+        value = google_apikeys_key.web.key_string # giá trị công khai của web app, không phải bí mật
+      }
+      env {
+        name  = "FIREBASE_AUTH_DOMAIN"
+        value = "${var.project_id}.firebaseapp.com"
+      }
+      env {
+        name  = "FIREBASE_PROJECT_ID"
+        value = var.project_id
+      }
     }
   }
+
+  depends_on = [google_project_service.apis]
 
   lifecycle {
     ignore_changes = [template[0].containers[0].image, client, client_version]
   }
+}
+
+# Web API key cho Identity Platform, chỉ được gọi 2 API đăng nhập.
+resource "google_apikeys_key" "web" {
+  name         = "bookstore-web"
+  display_name = "bookstore-web (Identity Platform)"
+
+  restrictions {
+    api_targets {
+      service = "identitytoolkit.googleapis.com"
+    }
+    api_targets {
+      service = "securetoken.googleapis.com"
+    }
+  }
+
+  depends_on = [google_project_service.apis]
 }
 
 # ---------- Ai được gọi service nào ----------

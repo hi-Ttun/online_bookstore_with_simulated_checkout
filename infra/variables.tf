@@ -29,3 +29,21 @@ variable "relay_always_on" {
   type        = bool
   default     = true
 }
+
+variable "billing_account" {
+  description = "ID billing account (dạng XXXXXX-XXXXXX-XXXXXX). Để trống thì không tạo budget alert."
+  type        = string
+  default     = ""
+}
+
+variable "budget_amount_vnd" {
+  description = "Ngưỡng ngân sách mỗi tháng (VND). Budget chỉ gửi cảnh báo, KHÔNG tự chặn chi tiêu."
+  type        = number
+  default     = 150000
+}
+
+variable "alert_email" {
+  description = "Email nhận cảnh báo outbox ứ đọng. Để trống thì vẫn tạo alert nhưng không gửi email."
+  type        = string
+  default     = ""
+}
