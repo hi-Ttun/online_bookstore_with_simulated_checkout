@@ -1,3 +1,8 @@
 project_id      = "THAY_PROJECT_ID"
 operator_emails = "email-operator-cua-nhom@gmail.com"
-# github_repo   = "hi-Ttun/online_bookstore_with_simulated_checkout"   # đã là mặc định
+
+# Tùy chọn
+# billing_account   = "XXXXXX-XXXXXX-XXXXXX"   # tạo budget alert (cần quyền Billing Account Administrator)
+# budget_amount_vnd = 150000
+# alert_email       = "nhom11@gmail.com"       # email nhận cảnh báo outbox ứ đọng
+# github_repo       = "hi-Ttun/online_bookstore_with_simulated_checkout"   # đã là mặc định

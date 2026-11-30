@@ -2,10 +2,14 @@
 resource "google_pubsub_topic" "events" {
   name                       = "order-events"
   message_retention_duration = "86400s"
+
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_pubsub_topic" "dlq" {
   name = "order-events-dlq"
+
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_pubsub_subscription" "worker_push" {

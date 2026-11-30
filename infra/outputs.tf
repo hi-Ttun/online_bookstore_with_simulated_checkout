@@ -5,7 +5,12 @@ output "worker_url" {
   value = google_cloud_run_v2_service.backend["worker"].uri
 }
 output "web_url" {
-  value = google_cloud_run_v2_service.web.uri
+  description = "Link demo (URL cố định của bookstore-web)"
+  value       = local.web_url
+}
+output "web_url_alt" {
+  description = "Dạng URL thứ hai Cloud Run cấp cho bookstore-web (cũng được phép CORS)"
+  value       = google_cloud_run_v2_service.web.uri
 }
 output "sql_private_ip" {
   value = google_sql_database_instance.pg.private_ip_address

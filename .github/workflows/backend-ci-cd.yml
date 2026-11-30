@@ -65,8 +65,9 @@ jobs:
       - name: Smoke test
         run: |
           URL=$(gcloud run services describe bookstore-api --region "$REGION" --format='value(status.url)')
-          curl -fsS "$URL/healthz"
-          echo
+          # Kiểm tra bằng /api/products (công khai) thay vì /healthz: Cloud Run có thể dành riêng
+          # một số đường dẫn kết thúc bằng "z" nên /healthz trên URL *.run.app không đáng tin.
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/products")" = "200"
           # /dev/token chỉ có ở profile local -> trên cloud phải 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL/dev/token")" = "404"
           # Gọi API cần đăng nhập mà không có token -> 401

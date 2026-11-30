@@ -2,7 +2,7 @@ resource "google_sql_database_instance" "pg" {
   name             = "bookstore-pg"
   database_version = "POSTGRES_16"
   region           = var.region
-  depends_on       = [google_service_networking_connection.psa]
+  depends_on       = [google_service_networking_connection.psa, google_project_service.apis]
 
   settings {
     edition           = "ENTERPRISE" # bắt buộc để dùng tier rẻ db-f1-micro
@@ -23,6 +23,12 @@ resource "google_sql_database_instance" "pg" {
   }
 
   deletion_protection = false # để terraform destroy được khi cleanup
+
+  # scripts/stop.sh tắt DB bằng activation-policy=NEVER để tiết kiệm tiền.
+  # Bỏ qua thay đổi này để `terraform apply` sau đó không tự bật DB lên lại.
+  lifecycle {
+    ignore_changes = [settings[0].activation_policy]
+  }
 }
 
 resource "google_sql_database" "app" {
@@ -48,6 +54,8 @@ resource "google_secret_manager_secret" "db_password" {
   replication {
     auto {}
   }
+
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_secret_manager_secret_version" "db_password" {

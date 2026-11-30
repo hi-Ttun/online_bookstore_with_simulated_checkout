@@ -2,6 +2,8 @@
 resource "google_service_account" "deployer" {
   account_id   = "sa-github-deployer"
   display_name = "GitHub Actions deployer"
+
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_project_iam_member" "deployer" {
@@ -18,6 +20,8 @@ resource "google_project_iam_member" "deployer" {
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "github-pool"
   display_name              = "GitHub Actions"
+
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_iam_workload_identity_pool_provider" "github" {
@@ -42,4 +46,14 @@ resource "google_service_account_iam_member" "github_impersonate" {
   service_account_id = google_service_account.deployer.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repo}"
+}
+
+# Cloud Build (dùng khi build image từ Cloud Shell bằng scripts/deploy-all.sh) chạy dưới service account
+# mặc định của Compute. Project mới tạo không còn tự cấp quyền cho SA này, nên cấp đúng 1 vai trò cần thiết.
+resource "google_project_iam_member" "cloudbuild_builder" {
+  project = var.project_id
+  role    = "roles/cloudbuild.builds.builder"
+  member  = "serviceAccount:${data.google_project.this.number}-compute@developer.gserviceaccount.com"
+
+  depends_on = [google_project_service.apis]
 }

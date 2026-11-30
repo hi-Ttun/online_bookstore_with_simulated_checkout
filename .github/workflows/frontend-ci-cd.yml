@@ -1,0 +1,67 @@
+name: Frontend CI/CD
+
+on:
+  pull_request:
+    paths: ["frontend/**", ".github/workflows/frontend-ci-cd.yml"]
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/frontend-ci-cd.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # cho Workload Identity Federation
+
+env:
+  REGION: asia-southeast1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Cài thư viện và build (Vite)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+  deploy:
+    needs: build
+    # PR chỉ build. Deploy chỉ chạy khi đã cấu hình biến WIF_PROVIDER (tức là đã có project GCP).
+    if: github.event_name != 'pull_request' && vars.WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build & push image (tag = git SHA để rollback được)
+        run: |
+          IMAGE="${{ vars.REGISTRY }}/bookstore-frontend:${GITHUB_SHA}"
+          gcloud auth configure-docker ${REGION}-docker.pkg.dev -q
+          docker build -t "$IMAGE" frontend/
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Deploy bookstore-web (chỉ đổi image; biến môi trường do Terraform quản lý)
+        run: gcloud run deploy bookstore-web --image "$IMAGE" --region "$REGION" --quiet
+
+      - name: Smoke test
+        run: |
+          URL=$(gcloud run services describe bookstore-web --region "$REGION" --format='value(status.url)')
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/")" = "200"
+          # config.js phải được sinh từ biến môi trường, trỏ tới bookstore-api và dùng đăng nhập firebase
+          curl -fsS "$URL/config.js" | tee /dev/stderr | grep -q 'AUTH_MODE: "firebase"'

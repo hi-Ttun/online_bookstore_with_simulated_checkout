@@ -3,16 +3,22 @@ resource "google_service_account" "svc" {
   for_each     = toset(["api", "worker", "relay"])
   account_id   = "sa-${each.key}"
   display_name = "bookstore-${each.key} runtime"
+
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_service_account" "web" {
   account_id   = "sa-web"
   display_name = "bookstore-web runtime (không có quyền thêm)"
+
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_service_account" "invoker" {
   account_id   = "sa-pubsub-invoker"
   display_name = "Pub/Sub push -> bookstore-worker"
+
+  depends_on = [google_project_service.apis]
 }
 
 resource "google_project_iam_member" "sql_client" {
