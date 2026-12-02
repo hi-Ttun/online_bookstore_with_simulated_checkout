@@ -2,6 +2,62 @@
 
 Người phụ trách: Tân (Cloud Infrastructure & DevOps). Region: `asia-southeast1` (Singapore).
 
+## Sơ đồ kiến trúc trên Google Cloud
+
+> GitHub tự vẽ sơ đồ này từ mã Mermaid. Mỗi khối là một tài nguyên thật do Terraform trong thư mục `infra/` tạo ra.
+
+```mermaid
+flowchart LR
+    user(["Người dùng<br/>(trình duyệt)"])
+
+    subgraph GCP["Google Cloud · project bookstore-nhom11-uth · asia-southeast1"]
+        idp["Identity Platform<br/>(đăng nhập, JWT)"]
+        web["Cloud Run: bookstore-web<br/>React + nginx · public"]
+        api["Cloud Run: bookstore-api<br/>Spring Boot · public"]
+        relay["Cloud Run: bookstore-relay<br/>internal · min 1 instance"]
+        worker["Cloud Run: bookstore-worker<br/>yêu cầu xác thực"]
+        secret["Secret Manager<br/>db-password"]
+
+        subgraph PS["Pub/Sub"]
+            topic["topic: order-events"]
+            dlq["topic: order-events-dlq<br/>(hàng đợi lỗi)"]
+        end
+
+        subgraph VPC["VPC bookstore-vpc · run-subnet 10.10.0.0/24"]
+            sql[("Cloud SQL: bookstore-pg<br/>PostgreSQL 16 · chỉ Private IP")]
+        end
+
+        ar["Artifact Registry<br/>Docker images"]
+    end
+
+    gh["GitHub Actions<br/>(CI/CD qua Workload Identity)"]
+
+    user -->|HTTPS| web
+    user -->|đăng nhập| idp
+    web -->|"HTTPS + JWT"| api
+    api -->|"Direct VPC Egress<br/>ghi đơn + outbox (1 transaction)"| sql
+    relay -->|"đọc outbox"| sql
+    relay -->|publish| topic
+    topic -->|"push + OIDC<br/>(sa-pubsub-invoker)"| worker
+    topic -.->|"lỗi 5 lần"| dlq
+    worker -->|"cập nhật đơn: PAID"| sql
+    secret -.->|"chỉ sa-api / sa-worker / sa-relay đọc"| api
+    gh -->|"build image"| ar
+    ar -->|deploy| api
+```
+
+**Vì sao thiết kế như vậy**
+
+| Quyết định | Lý do |
+|---|---|
+| Cloud Run (serverless) | Không quản lý server, tự co giãn, về 0 khi không dùng nên chi phí thấp |
+| Tách 4 service | Mỗi phần co giãn và phân quyền riêng; Worker lỗi thì web vẫn chạy |
+| Cloud SQL chỉ Private IP trong VPC | Database không lộ ra Internet; Cloud Run vào bằng Direct VPC Egress |
+| Outbox + Relay + Pub/Sub | Đặt hàng và thanh toán tách rời; Pub/Sub tạm lỗi cũng không mất sự kiện |
+| Hàng đợi lỗi (DLQ) | Tin nhắn lỗi 5 lần được giữ lại để kiểm tra, không mất đơn |
+| Secret Manager + service account riêng | Mật khẩu không nằm trong code, mỗi service quyền tối thiểu, không có key JSON |
+| Terraform | Toàn bộ hạ tầng là code: dựng lại hoặc xóa sạch bằng một lệnh |
+
 ## Thành phần
 
 | Tài nguyên | Tên | Ghi chú |
